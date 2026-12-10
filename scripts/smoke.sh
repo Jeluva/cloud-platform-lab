@@ -56,7 +56,8 @@ fi
 if installed linkerd; then
   log "Linkerd"
   check "control plane de Linkerd Ready" 120 k -n linkerd wait deploy --all --for=condition=Available --timeout=5s
-  meshed() { k -n demo get pods -o jsonpath='{range .items[*]}{.spec.containers[*].name}{"\n"}{end}' | grep -q linkerd-proxy; }
+  # Las versiones nuevas de Linkerd inyectan el proxy como sidecar nativo (initContainers con restartPolicy Always)
+  meshed() { k -n demo get pods -o jsonpath='{range .items[*]}{.spec.containers[*].name} {.spec.initContainers[*].name}{"\n"}{end}' | grep -q linkerd-proxy; }
   check "pods de demo tienen el sidecar linkerd-proxy" 120 meshed
   if command -v linkerd >/dev/null 2>&1; then
     check "linkerd check" 180 linkerd --context "$KCTX" check
