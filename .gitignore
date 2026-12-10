@@ -1,0 +1,34 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Lambda build
+lambda/*.zip
+terraform/**/*.zip
+__pycache__/
+*.pyc
+
+# LocalStack
+localstack/volume/
+
+# Kubernetes / certificados generados
+*.kubeconfig
+scripts/.certs/
+**/ca.crt
+**/ca.key
+**/issuer.crt
+**/issuer.key
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env

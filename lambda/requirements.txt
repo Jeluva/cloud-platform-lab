@@ -1,0 +1,2 @@
+# boto3 ya viene incluido en el runtime de Lambda; solo se lista para correr local.
+boto3>=1.34

@@ -1,0 +1,20 @@
+# LocalStack Community: emula AWS en local, sin cuenta ni token.
+# La imagen esta fijada a 4.4 (ultima serie de la community que arranca sin auth token).
+services:
+  localstack:
+    image: localstack/localstack:4.4
+    container_name: cloud-platform-lab-localstack
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      SERVICES: s3,sqs,dynamodb,lambda,iam,logs,cloudwatch,ec2,sts,kms
+      DEBUG: "0"
+      # Las lambdas se ejecutan en contenedores hermanos a traves del socket de Docker.
+      LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT: "60"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

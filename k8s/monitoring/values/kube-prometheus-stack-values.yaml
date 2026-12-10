@@ -1,0 +1,78 @@
+# kube-prometheus-stack en version "lite" para correr en kind con poca RAM.
+fullnameOverride: kps
+alertmanager:
+  enabled: false            # sin Alertmanager: ahorra RAM; en un entorno real va con Slack/PagerDuty
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090
+  prometheusSpec:
+    retention: 6h
+    scrapeInterval: 30s
+    # Tomar ServiceMonitors/PodMonitors/reglas de cualquier namespace, no solo los de este release
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 900Mi }
+    storageSpec: {}         # emptyDir. En EKS: PVC sobre EBS (gp3) via EBS CSI driver
+prometheusOperator:
+  tls:
+    enabled: false          # sin certgen/TLS del operador (lab)
+  admissionWebhooks:
+    enabled: false          # sin hook de pre-install: menos piezas y menos carga en el lab
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+grafana:
+  adminPassword: admin      # solo laboratorio local
+  service:
+    type: NodePort
+    nodePort: 30030
+  resources:
+    requests: { cpu: 50m, memory: 150Mi }
+    limits: { memory: 400Mi }
+  # Grafana 13 arranca ~15 plugins de datasource como procesos hijos y en un nodo chico de kind
+  # satura la CPU. Solo dejamos Prometheus y Loki.
+  env:
+    GF_PLUGINS_DISABLE_PLUGINS: cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,mssql,mysql,opentsdb,stackdriver,tempo,zipkin,parca,grafana-testdata-datasource
+  # Arranque lento en nodos cargados (migraciones de la base): sin esto el liveness lo mata en loop
+  livenessProbe:
+    httpGet: { path: /api/health, port: 3000 }
+    initialDelaySeconds: 120
+    periodSeconds: 10
+    failureThreshold: 20
+  readinessProbe:
+    httpGet: { path: /api/health, port: 3000 }
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    failureThreshold: 30
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.monitoring.svc:3100
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+# En kind estos componentes no exponen metricas accesibles
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeProxy: false

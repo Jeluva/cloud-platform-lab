@@ -1,0 +1,22 @@
+image:
+  repository: kafka-demo
+  tag: local
+  pullPolicy: IfNotPresent   # en kind la imagen se carga con `kind load docker-image`
+
+kafka:
+  bootstrap: lab-kafka-bootstrap.kafka.svc:9092
+  topic: demo-events
+  group: kafka-demo-consumer
+
+produceIntervalSeconds: 1
+
+# Inyeccion de Linkerd (la pone el script con el label del namespace; esto lo fuerza por pod)
+linkerdInject: false
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 96Mi }

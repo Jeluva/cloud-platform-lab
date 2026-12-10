@@ -1,0 +1,8 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+modules/compute/build/
+*.tfvars
+!terraform.tfvars.example
+tfplan

@@ -1,0 +1,111 @@
+name: terraform
+
+on:
+  push:
+    paths:
+      - "terraform/**"
+      - "lambda/**"
+      - "localstack/**"
+      - ".github/workflows/terraform.yml"
+  pull_request:
+    paths:
+      - "terraform/**"
+      - "lambda/**"
+      - "localstack/**"
+      - ".github/workflows/terraform.yml"
+
+permissions:
+  contents: read
+
+env:
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ENDPOINT_URL: http://localhost:4566
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  lambda-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests de la Lambda
+        working-directory: lambda
+        run: python -m unittest discover -s tests -v
+
+  terraform:
+    runs-on: ubuntu-latest
+    needs: lambda-tests
+    defaults:
+      run:
+        working-directory: terraform
+    services:
+      localstack:
+        image: localstack/localstack:4.4
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: s3,sqs,dynamodb,lambda,iam,logs,cloudwatch,ec2,sts,kms
+        # Las Lambdas corren en contenedores hermanos, por eso el socket de Docker.
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock
+        options: >-
+          --health-cmd "curl -sf http://localhost:4566/_localstack/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+          terraform_wrapper: false
+
+      - name: fmt
+        run: terraform fmt -check -recursive
+
+      - name: init
+        run: terraform init -input=false
+
+      - name: validate
+        run: terraform validate
+
+      - name: plan
+        run: terraform plan -input=false -out=tfplan
+
+      - name: apply
+        run: terraform apply -input=false -auto-approve tfplan
+
+      - name: terraform test
+        run: terraform test
+
+      - name: Smoke test, SQS a DynamoDB
+        run: |
+          set -euo pipefail
+          pip install --quiet awscli
+          QUEUE_URL=$(terraform output -raw queue_url)
+          TABLE=$(terraform output -raw table_name)
+          ID="smoke-$(date +%s)"
+          aws --endpoint-url "$AWS_ENDPOINT_URL" sqs send-message \
+            --queue-url "$QUEUE_URL" \
+            --message-body "{\"id\": \"$ID\", \"status\": \"smoke\"}" >/dev/null
+          for i in $(seq 1 30); do
+            FOUND=$(aws --endpoint-url "$AWS_ENDPOINT_URL" dynamodb get-item \
+              --table-name "$TABLE" --key "{\"id\": {\"S\": \"$ID\"}}" \
+              --query 'Item.id.S' --output text)
+            if [ "$FOUND" = "$ID" ]; then
+              echo "OK: el item $ID llego a DynamoDB"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "El item $ID no aparecio en DynamoDB"
+          exit 1
+
+      - name: destroy
+        if: always()
+        run: terraform destroy -input=false -auto-approve

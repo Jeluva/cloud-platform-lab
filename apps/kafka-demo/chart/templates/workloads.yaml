@@ -1,0 +1,80 @@
+{{- range $role := list "producer" "consumer" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-demo-{{ $role }}
+  labels: {{- include "kafka-demo.labels" (dict "root" $ "role" $role) | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka-demo
+      app.kubernetes.io/component: {{ $role }}
+  template:
+    metadata:
+      labels: {{- include "kafka-demo.labels" (dict "root" $ "role" $role) | nindent 8 }}
+      {{- if $.Values.linkerdInject }}
+      annotations:
+        linkerd.io/inject: enabled
+      {{- end }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          env:
+            - { name: ROLE, value: {{ $role }} }
+            - { name: KAFKA_BOOTSTRAP, value: {{ $.Values.kafka.bootstrap | quote }} }
+            - { name: KAFKA_TOPIC, value: {{ $.Values.kafka.topic | quote }} }
+            - { name: KAFKA_GROUP, value: {{ $.Values.kafka.group | quote }} }
+            - { name: PRODUCE_INTERVAL_SECONDS, value: {{ $.Values.produceIntervalSeconds | quote }} }
+          ports:
+            - { name: metrics, containerPort: 8000 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: metrics }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: { path: /readyz, port: metrics }
+            periodSeconds: 5
+          resources: {{- toYaml $.Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-demo-{{ $role }}
+  labels: {{- include "kafka-demo.labels" (dict "root" $ "role" $role) | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: kafka-demo
+    app.kubernetes.io/component: {{ $role }}
+  ports:
+    - { name: metrics, port: 8000, targetPort: metrics }
+{{- if $.Values.serviceMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kafka-demo-{{ $role }}
+  labels: {{- include "kafka-demo.labels" (dict "root" $ "role" $role) | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka-demo
+      app.kubernetes.io/component: {{ $role }}
+  endpoints:
+    - port: metrics
+      interval: {{ $.Values.serviceMonitor.interval }}
+{{- end }}
+{{- end }}

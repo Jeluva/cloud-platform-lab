@@ -1,0 +1,32 @@
+# Cluster kind estilo EKS: 1 control-plane + 2 workers.
+# Los extraPortMappings exponen Grafana y ArgoCD en el host sin port-forward
+# (NodePort 30030 y 30080 en los workers -> puertos del host).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: platform-lab
+# etcd en tmpfs: en Docker Desktop (Windows/Mac) el disco es lento y el API server llegaba a
+# perder el leader election. Se pierde el estado si el nodo se reinicia, aceptable en un lab.
+kubeadmConfigPatches:
+  - |
+    kind: ClusterConfiguration
+    etcd:
+      local:
+        dataDir: /tmp/etcd
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30030   # Grafana
+        hostPort: 30030
+        protocol: TCP
+      - containerPort: 30080   # ArgoCD
+        hostPort: 30080
+        protocol: TCP
+      - containerPort: 30090   # Prometheus
+        hostPort: 30090
+        protocol: TCP
+  - role: worker
+    labels:
+      node.kubernetes.io/pool: general
+  - role: worker
+    labels:
+      node.kubernetes.io/pool: general

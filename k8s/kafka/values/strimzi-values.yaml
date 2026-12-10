@@ -1,0 +1,5 @@
+# Operador Strimzi: vigila solo el namespace kafka
+watchNamespaces: [kafka]
+resources:
+  requests: { cpu: 50m, memory: 192Mi }
+  limits: { memory: 384Mi }

@@ -1,0 +1,63 @@
+name: k8s
+
+on:
+  push:
+    paths: ["k8s/**", "apps/**", "scripts/**", ".github/workflows/k8s.yml"]
+  pull_request:
+    paths: ["k8s/**", "apps/**", "scripts/**", ".github/workflows/k8s.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Validacion estatica (helm lint + kubeconform + shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: helm lint y template del chart kafka-demo
+        run: |
+          helm lint apps/kafka-demo/chart
+          helm template kafka-demo apps/kafka-demo/chart > /tmp/kafka-demo.yaml
+      - name: kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz
+          # Los CRDs (ServiceMonitor, Kafka, Application) se ignoran: se validan contra el cluster en el job e2e
+          ./kubeconform -strict -summary -ignore-missing-schemas /tmp/kafka-demo.yaml k8s/kind-config.yaml k8s/argocd/apps k8s/argocd/root-app.yaml k8s/kafka/manifests k8s/monitoring/manifests
+      - name: shellcheck
+        run: shellcheck -x -S error scripts/*.sh
+
+  e2e:
+    name: Cluster kind + smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: static
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: platform-lab
+          config: k8s/kind-config.yaml
+      - name: Levantar el laboratorio (monitoring, Kafka, demo y Linkerd; ArgoCD se valida abajo)
+        env:
+          SKIP_ARGOCD: "1"
+        run: ./scripts/up.sh
+      - name: Smoke test
+        run: ./scripts/smoke.sh
+      - name: Validar manifiestos de ArgoCD contra el cluster (CRDs instalados)
+        run: |
+          helm repo add argo https://argoproj.github.io/argo-helm
+          helm install argocd argo/argo-cd --version 10.20.9 -n argocd --create-namespace -f k8s/argocd/values.yaml --wait --timeout 8m
+          kubectl apply --dry-run=server -f k8s/argocd/root-app.yaml -f k8s/argocd/apps/
+      - name: Diagnostico si falla
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl get events -A --sort-by=.lastTimestamp | tail -40
+          kubectl describe pods -A | grep -B2 -A8 -iE "warning|error" | tail -80
+      - name: Borrar cluster
+        if: always()
+        run: ./scripts/down.sh

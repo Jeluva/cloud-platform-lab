@@ -1,0 +1,64 @@
+# Kafka de un solo nodo en modo KRaft (sin ZooKeeper), gestionado por el operador Strimzi.
+# Un nodo con roles controller+broker: suficiente para un laboratorio, NO es alta disponibilidad.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: lab
+spec:
+  replicas: 1
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 2Gi          # en EKS: PVC sobre EBS gp3 (EBS CSI driver)
+        kraftMetadata: shared
+        deleteClaim: true
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 768Mi }
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 384m
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: lab
+  namespace: kafka
+spec:
+  kafka:
+    version: 4.2.2
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false          # laboratorio: sin TLS ni auth. En produccion: tls + SCRAM/mTLS
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+  entityOperator:
+    topicOperator:
+      resources:
+        requests: { cpu: 20m, memory: 128Mi }
+        limits: { memory: 256Mi }
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: demo-events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: lab
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: "3600000"

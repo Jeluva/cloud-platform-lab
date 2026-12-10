@@ -1,0 +1,6 @@
+# Copia este archivo a terraform.tfvars para cambiar valores.
+use_localstack      = true
+localstack_endpoint = "http://localhost:4566"
+aws_region          = "us-east-1"
+project             = "cloudlab"
+environment         = "dev"
