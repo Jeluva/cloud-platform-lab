@@ -130,9 +130,11 @@ if ! skip "$SKIP_KAFKA"; then
   kind load docker-image kafka-demo:local --name "$CLUSTER_NAME"
   k create namespace demo --dry-run=client -o yaml | k apply -f -
   if ! skip "$SKIP_LINKERD"; then
-    k label namespace demo linkerd.io/inject=enabled --overwrite
+    # Linkerd lee linkerd.io/inject como anotacion, no como label
+    k annotate namespace demo linkerd.io/inject=enabled --overwrite
   fi
   EXTRA=()
+  skip "$SKIP_LINKERD" || EXTRA+=(--set linkerdInject=true)
   skip "$SKIP_MONITORING" && EXTRA+=(--set serviceMonitor.enabled=false)
   hi kafka-demo apps/kafka-demo/chart demo ${EXTRA[@]+"${EXTRA[@]}"} --wait --timeout 5m
 fi
