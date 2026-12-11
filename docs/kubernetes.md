@@ -10,11 +10,11 @@ kind (1 control-plane + 2 workers)
 |-- ns argocd      ArgoCD (GitOps, app-of-apps)
 |-- ns monitoring  Prometheus + Grafana (kube-prometheus-stack), Loki, Alloy
 |-- ns kafka       Strimzi (operador) + Kafka KRaft de 1 nodo + KafkaTopic demo-events
-|-- ns demo        kafka-demo-producer y kafka-demo-consumer (Python), meshed con Linkerd
+|-- ns demo        kafka-demo-producer y kafka-demo-consumer (Python con confluent-kafka), meshed con Linkerd
 `-- ns linkerd     Linkerd (service mesh, mTLS entre pods)
 ```
 
-Flujo de datos: el producer escribe un mensaje por segundo en el topic `demo-events`, el consumer lo lee y calcula el lag. Los dos exponen `/metrics`; Prometheus los scrapea con un `ServiceMonitor`. Alloy lee los logs de todos los pods y los manda a Loki. Grafana junta métricas y logs en un dashboard (`Platform Lab: cluster y kafka-demo`) que se carga solo desde un ConfigMap con el label `grafana_dashboard`.
+Flujo de datos: el producer escribe un mensaje por segundo en el topic `demo-events`, el consumer lo lee y calcula el lag. Usan confluent-kafka (librdkafka): el producer con acks=all e idempotencia, el consumer con commit manual después de procesar (at-least-once). Los dos exponen `/metrics`; Prometheus los scrapea con un `ServiceMonitor`. Alloy lee los logs de todos los pods y los manda a Loki. Grafana junta métricas y logs en un dashboard (`Platform Lab: cluster y kafka-demo`) que se carga solo desde un ConfigMap con el label `grafana_dashboard`.
 
 ## Estructura de carpetas
 
